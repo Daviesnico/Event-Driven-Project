@@ -1,125 +1,274 @@
 package com.hospital.view;
 
-import com.hospital.dao.*;
-import com.hospital.model.*;
-import com.hospital.util.*;
-import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableModel;
-import java.awt.*;
-import java.sql.SQLException;
-import java.time.LocalDate;
-import java.util.List;
+import com.hospital.util.AppPrefs;
+import com.hospital.util.DatabaseConnection;
+import com.hospital.util.Session;
+import com.hospital.view.pages.AppointmentsPage;
+import com.hospital.view.pages.DashboardPage;
+import com.hospital.view.pages.DoctorsPage;
+import com.hospital.view.pages.Page;
+import com.hospital.view.pages.PatientsPage;
+import com.hospital.view.pages.RecordsPage;
+import com.hospital.view.pages.ReportsPage;
+import com.hospital.view.pages.SettingsPage;
+import com.hospital.view.ui.Fmt;
+import com.hospital.view.ui.Icons;
+import com.hospital.view.ui.Theme;
+import com.hospital.view.ui.UI;
 
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** The main window: a navigation sidebar, a page header, and the active page. */
 public class MainFrame extends JFrame {
- private final PatientDAO patients=new PatientDAO(); private final DoctorDAO doctors=new DoctorDAO();
- private final DashboardDAO dashboard=new DashboardDAO(); private final AppointmentDAO appointments=new AppointmentDAO();
- private final CardLayout cards=new CardLayout(); private final JPanel content=new JPanel(cards);
- private JLabel patientCount,doctorCount,appointmentCount, dbStatus;
- private JTable patientTable,doctorTable; private DefaultTableModel patientModel,doctorModel;
- private JTextField pName,pDob,pPhone,pAddress,pSearch,dName,dSpec,dPhone,dAvail,dSearch;
- private JComboBox<String> pSex;
- private Long selectedPatient=null;
- public MainFrame(){
-  setTitle("Hospital Patient Management System");setDefaultCloseOperation(EXIT_ON_CLOSE);setSize(1100,700);
-  setMinimumSize(new Dimension(900,600));setLocationRelativeTo(null);
-  JPanel root=new JPanel(new BorderLayout());root.add(sidebar(),BorderLayout.WEST);root.add(content,BorderLayout.CENTER);
-  content.add(dashboardPage(),"Dashboard");content.add(patientPage(),"Patients");content.add(doctorPage(),"Doctors");content.add(appointmentPage(),"Appointments");content.add(infoPage(),"Medical Records");content.add(infoPage(),"Reports");content.add(infoPage(),"Settings");
-  setContentPane(root);refreshDashboard();loadPatients("");loadDoctors("");
- }
- private JPanel sidebar(){
-  JPanel p=new JPanel();p.setBackground(new Color(27,54,85));p.setPreferredSize(new Dimension(205,0));p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));
-  JLabel title=new JLabel("  HOSPITAL ADMIN");title.setForeground(Color.WHITE);title.setFont(new Font("Tahoma",Font.BOLD,17));title.setBorder(BorderFactory.createEmptyBorder(24,8,25,5));p.add(title);
-  for(String item:new String[]{"Dashboard","Patients","Doctors","Appointments","Medical Records","Reports","Settings"}){
-   JButton b=new JButton(item);b.setAlignmentX(Component.CENTER_ALIGNMENT);b.setMaximumSize(new Dimension(190,42));b.setForeground(Color.WHITE);b.setBackground(new Color(40,75,112));b.setFocusPainted(false);
-   b.addActionListener(e->{cards.show(content,item);if(item.equals("Dashboard"))refreshDashboard();});p.add(b);p.add(Box.createVerticalStrut(7));
-  }
-  JButton logout=new JButton("Exit");logout.addActionListener(e->dispose());p.add(Box.createVerticalGlue());p.add(logout);p.add(Box.createVerticalStrut(20));return p;
- }
- private JPanel dashboardPage(){
-  JPanel p=new JPanel(new BorderLayout(15,15));p.setBorder(BorderFactory.createEmptyBorder(25,25,25,25));
-  JLabel h=new JLabel("Dashboard");h.setFont(new Font("Tahoma",Font.BOLD,26));p.add(h,BorderLayout.NORTH);
-  JPanel cards=new JPanel(new GridLayout(1,3,15,15));patientCount=new JLabel("0",SwingConstants.CENTER);doctorCount=new JLabel("0",SwingConstants.CENTER);appointmentCount=new JLabel("0",SwingConstants.CENTER);
-  cards.add(statCard("Registered Patients",patientCount));cards.add(statCard("Doctors",doctorCount));cards.add(statCard("Appointments",appointmentCount));p.add(cards,BorderLayout.CENTER);
-  dbStatus=new JLabel("Database status: checking...");p.add(dbStatus,BorderLayout.SOUTH);return p;
- }
- private JPanel statCard(String title,JLabel value){
-  JPanel p=new JPanel(new GridLayout(2,1));p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(210,220,230)),BorderFactory.createEmptyBorder(20,10,20,10)));
-  JLabel t=new JLabel(title,SwingConstants.CENTER);t.setForeground(new Color(70,85,100));value.setFont(new Font("Tahoma",Font.BOLD,34));value.setForeground(new Color(30,100,160));p.add(t);p.add(value);return p;
- }
- private JPanel patientPage(){
-  JPanel p=new JPanel(new BorderLayout(10,10));p.setBorder(BorderFactory.createEmptyBorder(18,18,18,18));
-  JLabel h=new JLabel("Patient Management");h.setFont(new Font("Tahoma",Font.BOLD,22));p.add(h,BorderLayout.NORTH);
-  JPanel form=new JPanel(new GridLayout(0,2,8,8));
-  pName=new JTextField();pDob=new JTextField("YYYY-MM-DD");pSex=new JComboBox<>(new String[]{"Female","Male","Other"});pPhone=new JTextField();pAddress=new JTextField();
-  form.add(new JLabel("Full name"));form.add(pName);form.add(new JLabel("Date of birth"));form.add(pDob);form.add(new JLabel("Sex"));form.add(pSex);form.add(new JLabel("Phone"));form.add(pPhone);form.add(new JLabel("Address"));form.add(pAddress);
-  JButton save=new JButton("Register / Update");JButton clear=new JButton("Clear");JButton delete=new JButton("Delete selected");
-  JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT));actions.add(save);actions.add(clear);actions.add(delete);
-  JPanel top=new JPanel(new BorderLayout());top.add(form,BorderLayout.CENTER);top.add(actions,BorderLayout.SOUTH);
-  pSearch=new JTextField();pSearch.setToolTipText("Search by patient name or ID");JPanel search=new JPanel(new BorderLayout(5,5));search.add(new JLabel("Search"),BorderLayout.WEST);search.add(pSearch);
-  patientModel=new DefaultTableModel(new String[]{"ID","Patient Code","Full Name","Date of Birth","Sex","Phone","Address"},0){public boolean isCellEditable(int r,int c){return false;}};
-  patientTable=new JTable(patientModel);patientTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);patientTable.setAutoCreateRowSorter(true);
-  JPanel center=new JPanel(new BorderLayout(5,5));center.add(search,BorderLayout.NORTH);center.add(new JScrollPane(patientTable));
-  JPanel all=new JPanel(new BorderLayout(10,10));all.add(top,BorderLayout.NORTH);all.add(center,BorderLayout.CENTER);p.add(all);
-  save.addActionListener(e->savePatient());clear.addActionListener(e->clearPatient());delete.addActionListener(e->deletePatient());
-  patientTable.addMouseListener(new java.awt.event.MouseAdapter(){@Override public void mouseClicked(java.awt.event.MouseEvent e){int row=patientTable.getSelectedRow();if(row>=0){int m=patientTable.convertRowIndexToModel(row);selectedPatient=((Number)patientModel.getValueAt(m,0)).longValue();pName.setText(""+patientModel.getValueAt(m,2));pDob.setText(""+patientModel.getValueAt(m,3));pSex.setSelectedItem(patientModel.getValueAt(m,4));pPhone.setText(""+patientModel.getValueAt(m,5));pAddress.setText(""+patientModel.getValueAt(m,6));}}});
-  pSearch.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){loadPatients(pSearch.getText());}public void removeUpdate(DocumentEvent e){loadPatients(pSearch.getText());}public void changedUpdate(DocumentEvent e){loadPatients(pSearch.getText());}});
-  return p;
- }
- private JPanel doctorPage(){
-  JPanel p=new JPanel(new BorderLayout(10,10));p.setBorder(BorderFactory.createEmptyBorder(18,18,18,18));JLabel h=new JLabel("Doctor Management");h.setFont(new Font("Tahoma",Font.BOLD,22));p.add(h,BorderLayout.NORTH);
-  JPanel form=new JPanel(new GridLayout(0,2,8,8));dName=new JTextField();dSpec=new JTextField();dPhone=new JTextField();dAvail=new JTextField("Weekdays by appointment");
-  form.add(new JLabel("Full name"));form.add(dName);form.add(new JLabel("Specialization"));form.add(dSpec);form.add(new JLabel("Phone"));form.add(dPhone);form.add(new JLabel("Availability"));form.add(dAvail);
-  JButton add=new JButton("Register Doctor");add.addActionListener(e->saveDoctor());JPanel north=new JPanel(new BorderLayout());north.add(form);north.add(add,BorderLayout.SOUTH);
-  dSearch=new JTextField();JPanel sr=new JPanel(new BorderLayout());sr.add(new JLabel("Search"),BorderLayout.WEST);sr.add(dSearch);
-  doctorModel=new DefaultTableModel(new String[]{"ID","Doctor Code","Name","Specialization","Phone","Availability"},0){public boolean isCellEditable(int r,int c){return false;}};
-  doctorTable=new JTable(doctorModel);doctorTable.setAutoCreateRowSorter(true);JPanel c=new JPanel(new BorderLayout(5,5));c.add(sr,BorderLayout.NORTH);c.add(new JScrollPane(doctorTable));
-  p.add(north,BorderLayout.CENTER);p.add(c,BorderLayout.SOUTH);p.setPreferredSize(new Dimension(800,600));
-  dSearch.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){loadDoctors(dSearch.getText());}public void removeUpdate(DocumentEvent e){loadDoctors(dSearch.getText());}public void changedUpdate(DocumentEvent e){loadDoctors(dSearch.getText());}});
-  return p;
- }
- private JPanel appointmentPage(){
-  JPanel p=new JPanel(new BorderLayout());p.setBorder(BorderFactory.createEmptyBorder(30,30,30,30));
-  p.add(new JLabel("<html><h2>Appointments</h2><p>Booking and cancellation are supported by the database DAO.<br>Use the documented SQL workflow until the full booking form is added.</p></html>"),BorderLayout.NORTH);return p;
- }
- private JPanel infoPage(){JPanel p=new JPanel(new BorderLayout());p.setBorder(BorderFactory.createEmptyBorder(30,30,30,30));p.add(new JLabel("This module is reserved for the next implementation iteration.",SwingConstants.CENTER));return p;}
- private void refreshDashboard(){
-  new SwingWorker<int[],Void>(){protected int[] doInBackground()throws Exception{return new int[]{dashboard.count("patients"),dashboard.count("doctors"),dashboard.count("appointments")};}
-   protected void done(){try{int[] a=get();patientCount.setText(""+a[0]);doctorCount.setText(""+a[1]);appointmentCount.setText(""+a[2]);dbStatus.setText("Database status: Connected");}catch(Exception ex){dbStatus.setText("Database status: Not connected — check DB settings");}}
-  }.execute();
- }
- private void loadPatients(String q){
-  if(patientModel==null)return;new SwingWorker<List<Patient>,Void>(){protected List<Patient> doInBackground()throws Exception{return patients.findAll(q);}
-   protected void done(){try{patientModel.setRowCount(0);for(Patient x:get())patientModel.addRow(new Object[]{x.getId(),x.getCode(),x.getFullName(),x.getDateOfBirth(),x.getSex(),x.getPhone(),x.getAddress()});}catch(Exception ex){showError(ex);}}
-  }.execute();
- }
- private void loadDoctors(String q){
-  if(doctorModel==null)return;new SwingWorker<List<Doctor>,Void>(){protected List<Doctor> doInBackground()throws Exception{return doctors.findAll(q);}
-   protected void done(){try{doctorModel.setRowCount(0);for(Doctor x:get())doctorModel.addRow(new Object[]{x.getId(),x.getCode(),x.getFullName(),x.getSpecialization(),x.getPhone(),x.getAvailability()});}catch(Exception ex){showError(ex);}}
-  }.execute();
- }
- private void savePatient(){
-  try{
-   String n=pName.getText().trim(),dob=pDob.getText().trim(),phone=pPhone.getText().trim(),addr=pAddress.getText().trim();
-   String err=Validation.required(n,"Full name");if(err==null)err=Validation.required(addr,"Address");if(err==null&&!Validation.validPhone(phone))err="Enter a valid phone number";if(err==null&&!Validation.validDate(dob))err="Date must use YYYY-MM-DD";
-   if(err!=null){JOptionPane.showMessageDialog(this,err,"Validation",JOptionPane.WARNING_MESSAGE);return;}
-   Patient x=new Patient(selectedPatient==null?0:selectedPatient,selectedPatient==null?"PAT-"+System.currentTimeMillis():"",n,LocalDate.parse(dob),(String)pSex.getSelectedItem(),phone,addr,LocalDate.now());
-   new SwingWorker<Void,Void>(){protected Void doInBackground()throws Exception{if(selectedPatient==null)patients.insert(x);else patients.update(x);return null;}
-    protected void done(){try{get();clearPatient();loadPatients(pSearch.getText());refreshDashboard();JOptionPane.showMessageDialog(MainFrame.this,"Patient saved successfully.");}catch(Exception ex){showError(ex);}}}.execute();
-  }catch(Exception ex){showError(ex);}
- }
- private void deletePatient(){
-  if(selectedPatient==null){JOptionPane.showMessageDialog(this,"Select a patient first.");return;}
-  if(JOptionPane.showConfirmDialog(this,"Delete selected patient? This may be blocked if linked records exist.","Confirm",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
-  long id=selectedPatient;new SwingWorker<Void,Void>(){protected Void doInBackground()throws Exception{patients.delete(id);return null;}protected void done(){try{get();clearPatient();loadPatients("");refreshDashboard();}catch(Exception ex){showError(ex);}}}.execute();
- }
- private void saveDoctor(){
-  String n=dName.getText().trim(),s=dSpec.getText().trim(),ph=dPhone.getText().trim(),av=dAvail.getText().trim();
-  if(n.isEmpty()||s.isEmpty()||!Validation.validPhone(ph)||av.isEmpty()){JOptionPane.showMessageDialog(this,"Complete all fields and enter a valid phone number.");return;}
-  Doctor d=new Doctor(0,"DOC-"+System.currentTimeMillis(),n,ph,s,av);
-  new SwingWorker<Void,Void>(){protected Void doInBackground()throws Exception{doctors.insert(d);return null;}protected void done(){try{get();loadDoctors("");refreshDashboard();dName.setText("");dSpec.setText("");dPhone.setText("");}catch(Exception ex){showError(ex);}}}.execute();
- }
- private void clearPatient(){selectedPatient=null;pName.setText("");pDob.setText("");pPhone.setText("");pAddress.setText("");pSex.setSelectedIndex(0);}
- private void showError(Exception ex){Throwable t=ex;while(t.getCause()!=null)t=t.getCause();JOptionPane.showMessageDialog(this,t.getMessage(),"Application error",JOptionPane.ERROR_MESSAGE);}
+    private final CardLayout cards = new CardLayout();
+    private final JPanel content = new JPanel(cards);
+    private final Map<String, Page> pages = new LinkedHashMap<>();
+    private final Map<String, NavButton> navButtons = new LinkedHashMap<>();
+    private final JLabel pageTitle = UI.title("");
+    private final JLabel pageSubtitle = UI.muted("");
+
+    public MainFrame(String startPage) {
+        setTitle("Hospital Patient Management System");
+        setIconImages(AppIcon.images());
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(1360, 840);
+        setMinimumSize(new Dimension(1100, 660));
+        setLocationRelativeTo(null);
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        if (screen.width < 1400 || screen.height < 880) setExtendedState(MAXIMIZED_BOTH);
+
+        register("dashboard", "Dashboard", "dashboard", new DashboardPage(this::navigate));
+        register("patients", "Patients", "patients", new PatientsPage());
+        register("doctors", "Doctors", "doctors", new DoctorsPage());
+        register("appointments", "Appointments", "calendar", new AppointmentsPage());
+        if (Session.canViewRecords()) register("records", "Medical Records", "records", new RecordsPage());
+        register("reports", "Reports", "reports", new ReportsPage());
+        register("settings", "Settings", "settings", new SettingsPage(this::reloadTheme));
+
+        JPanel main = new JPanel(new BorderLayout(0, 22));
+        main.setBackground(Theme.bg());
+        main.setBorder(new EmptyBorder(26, 30, 26, 30));
+        main.add(header(), BorderLayout.NORTH);
+        content.setOpaque(false);
+        main.add(content, BorderLayout.CENTER);
+
+        JPanel root = new JPanel(new BorderLayout());
+        root.add(sidebar(), BorderLayout.WEST);
+        root.add(main, BorderLayout.CENTER);
+        setContentPane(root);
+        navigate(pages.containsKey(startPage) ? startPage : "dashboard");
+    }
+
+    private void register(String key, String label, String icon, Page page) {
+        pages.put(key, page);
+        content.add((Component) page, key);
+        navButtons.put(key, new NavButton(label, icon));
+        navButtons.get(key).addActionListener(e -> navigate(key));
+    }
+
+    public void navigate(String key) {
+        Page page = pages.get(key);
+        if (page == null) return;
+        navButtons.forEach((k, b) -> b.setActive(k.equals(key)));
+        pageTitle.setText(page.title());
+        pageSubtitle.setText(page.subtitle());
+        cards.show(content, key);
+        page.refresh();
+    }
+
+    private JComponent header() {
+        JPanel titles = UI.transparent(null);
+        titles.setLayout(new BoxLayout(titles, BoxLayout.Y_AXIS));
+        titles.add(pageTitle);
+        titles.add(Box.createVerticalStrut(4));
+        pageSubtitle.setFont(Theme.font(Font.PLAIN, 13.5f));
+        titles.add(pageSubtitle);
+
+        boolean embedded = DatabaseConnection.isEmbedded();
+        Chip db = new Chip(embedded ? "Demo database" : "MySQL connected", embedded ? Theme.WARNING : Theme.GOOD);
+        db.setToolTipText(embedded ? "MySQL isn't reachable, so data is kept in the built-in database. See Settings."
+                : DatabaseConnection.url());
+        JLabel date = UI.muted(Fmt.longDate(LocalDate.now()));
+        date.setIcon(Icons.get("calendar", 16, Theme.muted()));
+        date.setIconTextGap(8);
+        date.setFont(Theme.font(Font.PLAIN, 13));
+
+        JPanel right = UI.row(16, date, db);
+        JPanel header = UI.transparent(new BorderLayout());
+        header.add(titles, BorderLayout.WEST);
+        JPanel rightWrap = UI.transparent(new GridBagLayout());
+        rightWrap.add(right);
+        header.add(rightWrap, BorderLayout.EAST);
+        return header;
+    }
+
+    private JComponent sidebar() {
+        JPanel side = new JPanel() {
+            @Override protected void paintComponent(Graphics g) {
+                g.setColor(Theme.sidebar());
+                g.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
+        side.setPreferredSize(new Dimension(248, 0));
+        side.setBorder(new EmptyBorder(22, 16, 18, 16));
+
+        JPanel brand = UI.transparent(new BorderLayout(12, 0));
+        brand.add(new JLabel(new ImageIcon(AppIcon.image(40))), BorderLayout.WEST);
+        JPanel brandText = UI.transparent(new GridLayout(2, 1));
+        JLabel name = new JLabel("Hospital PMS");
+        name.setFont(Theme.font(Font.BOLD, 16));
+        name.setForeground(Color.WHITE);
+        JLabel tagline = new JLabel("Patient Management");
+        tagline.setFont(Theme.font(Font.PLAIN, 12));
+        tagline.setForeground(Theme.sidebarText());
+        brandText.add(name);
+        brandText.add(tagline);
+        brand.add(brandText, BorderLayout.CENTER);
+        brand.setAlignmentX(LEFT_ALIGNMENT);
+        brand.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        side.add(brand);
+        side.add(Box.createVerticalStrut(30));
+
+        JLabel menu = new JLabel("MENU");
+        menu.setFont(Theme.font(Font.BOLD, 11));
+        menu.setForeground(new Color(0x6B778C));
+        menu.setBorder(new EmptyBorder(0, 14, 8, 0));
+        menu.setAlignmentX(LEFT_ALIGNMENT);
+        side.add(menu);
+        for (NavButton b : navButtons.values()) {
+            side.add(b);
+            side.add(Box.createVerticalStrut(4));
+        }
+        side.add(Box.createVerticalGlue());
+        side.add(userBlock());
+        return side;
+    }
+
+    private JComponent userBlock() {
+        JPanel block = new JPanel(new BorderLayout(10, 0)) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(255, 255, 255, 14));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 14, 14));
+                g2.dispose();
+            }
+        };
+        block.setOpaque(false);
+        block.setBorder(new EmptyBorder(10, 12, 10, 6));
+        block.setAlignmentX(LEFT_ALIGNMENT);
+        block.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
+        String username = Session.user() == null ? "guest" : Session.user().username();
+        block.add(new JLabel(Icons.avatar(username, 36)), BorderLayout.WEST);
+        JPanel text = UI.transparent(new GridLayout(2, 1));
+        JLabel name = new JLabel(username);
+        name.setFont(Theme.font(Font.BOLD, 13));
+        name.setForeground(Color.WHITE);
+        JLabel role = new JLabel(Session.user() == null ? "" : Session.user().roleLabel());
+        role.setFont(Theme.font(Font.PLAIN, 12));
+        role.setForeground(Theme.sidebarText());
+        text.add(name);
+        text.add(role);
+        block.add(text, BorderLayout.CENTER);
+        JButton logout = UI.icon("logout", "Sign out", Theme.sidebarText());
+        logout.addActionListener(e -> logout());
+        block.add(logout, BorderLayout.EAST);
+        return block;
+    }
+
+    private void logout() {
+        if (!UI.confirm(this, "Sign out", "Sign out of the Hospital Patient Management System?")) return;
+        Session.logout();
+        dispose();
+        new LoginFrame().setVisible(true);
+    }
+
+    private void reloadTheme() {
+        Theme.install(AppPrefs.darkTheme());
+        dispose();
+        MainFrame fresh = new MainFrame("settings");
+        fresh.setBounds(getBounds());
+        fresh.setExtendedState(getExtendedState());
+        fresh.setVisible(true);
+    }
+
+    /** A sidebar navigation entry. */
+    private static final class NavButton extends JButton {
+        private final String iconName;
+        private boolean active;
+
+        NavButton(String text, String iconName) {
+            super(text);
+            this.iconName = iconName;
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setHorizontalAlignment(LEFT);
+            setIconTextGap(12);
+            setBorder(new EmptyBorder(0, 14, 0, 14));
+            setAlignmentX(LEFT_ALIGNMENT);
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+            setPreferredSize(new Dimension(216, 42));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setActive(false);
+        }
+
+        void setActive(boolean active) {
+            this.active = active;
+            Color color = active ? Color.WHITE : Theme.sidebarText();
+            setForeground(color);
+            setIcon(Icons.get(iconName, 18, color));
+            setFont(Theme.font(active ? Font.BOLD : Font.PLAIN, 13.5f));
+            repaint();
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            if (active) {
+                g2.setColor(Theme.ACCENT);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 12, 12));
+            } else if (getModel().isRollover()) {
+                g2.setColor(new Color(255, 255, 255, 16));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 12, 12));
+            }
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    /** A small rounded label with a coloured status dot. */
+    private static final class Chip extends JLabel {
+        private final Color dot;
+
+        Chip(String text, Color dot) {
+            super(text);
+            this.dot = dot;
+            setFont(Theme.font(Font.BOLD, 12));
+            setForeground(Theme.text());
+            setBorder(new EmptyBorder(6, 26, 6, 12));
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(Theme.card());
+            g2.fill(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight()));
+            g2.setColor(Theme.border());
+            g2.draw(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, getHeight(), getHeight()));
+            g2.setColor(dot);
+            g2.fill(new Ellipse2D.Float(12, getHeight() / 2f - 4, 8, 8));
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
 }

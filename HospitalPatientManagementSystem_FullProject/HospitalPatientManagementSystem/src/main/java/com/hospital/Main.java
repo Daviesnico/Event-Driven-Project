@@ -1,15 +1,16 @@
 package com.hospital;
 
-import com.hospital.util.DatabaseConnection;
-import com.hospital.view.MainFrame;
+import com.hospital.util.AppPrefs;
+import com.hospital.view.LoginFrame;
+import com.hospital.view.ui.Theme;
+
 import javax.swing.*;
 
 public class Main {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
-            catch (Exception ignored) { }
-            new MainFrame().setVisible(true);
+            Theme.install(AppPrefs.darkTheme());
+            new LoginFrame().setVisible(true);
         });
     }
 }
