@@ -1,0 +1,15 @@
+# Build output
+target/
+dist/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+out/
+
+# Secrets and local data
+.env
+*.mv.db
+*.trace.db

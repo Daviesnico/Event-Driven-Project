@@ -29,4 +29,8 @@ SHOW CREATE TABLE appointments;
 ```
 
 ## Automated tests
-Validation logic is small and suitable for JUnit. Add unit tests for `Validation.required`, `Validation.validPhone` and `Validation.validDate` before claiming automated coverage. Database integration tests should use a dedicated disposable test database, not production data.
+Run `mvn test`. There are 16 JUnit 5 tests:
+- `ValidationTest`: required fields, phone, ISO date, username and password rules.
+- `PasswordHasherTest`: correct and wrong passwords, salting, malformed hashes.
+- `CsvExporterTest`: quoting of commas, quotes and empty values.
+- `AppointmentDAOTest`: runs against a throwaway embedded database (never production data). Checks demo seeding and login, refusal of doctor double-booking, rebooking a cancelled slot, rescheduling, and blocking deletion of a patient with appointments.
